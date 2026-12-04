@@ -3,16 +3,65 @@
 
 type AudioCtor = typeof AudioContext;
 
-const LEVEL = 0.55;
+const LEVEL = 0.8;
 
-function brownNoise(ctx: BaseAudioContext): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * 2);
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+const between = (low: number, high: number) => low + Math.random() * (high - low);
+
+/**
+ * The raw purr before the "throat": one short soft thump per glottal pulse,
+ * about 25 a second, grouped into breaths. Breathing in is a little faster,
+ * louder and airier than breathing out, and no two pulses are quite alike.
+ */
+function purrExcitation(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const length = Math.ceil(rate * (seconds + 0.1));
+  const buffer = ctx.createBuffer(1, length, rate);
   const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < length; i += 1) {
-    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-    data[i] = last * 3.5;
+
+  // One pulse: quick rise, slower fall, faded out so it never clicks.
+  const pulseLength = Math.floor(rate * 0.014);
+  const tau = rate * 0.0008;
+  const shape = new Float32Array(pulseLength);
+  for (let i = 0; i < pulseLength; i += 1) {
+    const fade = Math.min(1, (pulseLength - i) / (pulseLength * 0.25));
+    shape[i] = (i / tau) * Math.exp(1 - i / tau) * fade;
+  }
+
+  let time = 0;
+  let breathingIn = true;
+  while (time < seconds) {
+    const duration = breathingIn ? between(0.5, 0.62) : between(0.64, 0.82);
+    const pulsesPerSecond = breathingIn ? between(26, 28) : between(22.5, 24.5);
+    const strength = breathingIn ? 1 : 0.7;
+    const air = breathingIn ? 0.5 : 0.28;
+    const end = time + duration;
+    // Each breath swells and eases off; the purr never drops out completely.
+    const swell = (at: number) => {
+      const x = Math.min(1, Math.max(0, (at - time) / duration));
+      return 0.28 + 0.72 * Math.sin(Math.PI * x) ** 0.6;
+    };
+
+    let pulseAt = time + between(0.012, 0.03);
+    while (pulseAt < end - 0.012) {
+      const start = Math.floor(pulseAt * rate);
+      const amplitude = strength * swell(pulseAt) * between(0.88, 1.12);
+      for (let k = 0; k < pulseLength && start + k < length; k += 1) {
+        const grain = 1 + air * (Math.random() * 2 - 1) * 1.2;
+        data[start + k] = (data[start + k] ?? 0) + amplitude * (shape[k] ?? 0) * grain;
+      }
+      pulseAt += (1 / pulsesPerSecond) * between(0.965, 1.035);
+    }
+
+    // A trace of moving air under the pulses.
+    const from = Math.floor(time * rate);
+    const to = Math.min(length, Math.floor(end * rate));
+    for (let i = from; i < to; i += 1) {
+      const level = 0.035 * strength * swell(i / rate);
+      data[i] = (data[i] ?? 0) + (Math.random() * 2 - 1) * level;
+    }
+
+    time = end;
+    breathingIn = !breathingIn;
   }
   return buffer;
 }
@@ -30,56 +79,48 @@ export function buildPurr(
   out: AudioNode,
   t0: number,
   seconds: number,
+  excitation?: AudioBuffer,
 ): PurrVoice {
   const end = t0 + seconds;
-  const attack = Math.min(0.9, seconds / 3);
-  const releaseTime = Math.min(1.1, seconds / 3);
+  const attack = Math.min(1.2, seconds / 3);
+  const releaseTime = Math.min(1.4, seconds / 3);
 
-  const noise = ctx.createBufferSource();
-  noise.buffer = brownNoise(ctx);
-  noise.loop = true;
-  const noiseLp = ctx.createBiquadFilter();
-  noiseLp.type = "lowpass";
-  noiseLp.frequency.value = 480;
+  const source = ctx.createBufferSource();
+  source.buffer = excitation ?? purrExcitation(ctx, seconds);
 
-  const hum = ctx.createOscillator();
-  hum.type = "triangle";
-  hum.frequency.value = 52;
-  const humGain = ctx.createGain();
-  humGain.gain.value = 0.5;
+  const rumbleCut = ctx.createBiquadFilter();
+  rumbleCut.type = "highpass";
+  rumbleCut.frequency.value = 30;
 
-  const buzz = ctx.createOscillator();
-  buzz.type = "sawtooth";
-  buzz.frequency.value = 104;
-  const buzzLp = ctx.createBiquadFilter();
-  buzzLp.type = "lowpass";
-  buzzLp.frequency.value = 340;
-  const buzzGain = ctx.createGain();
-  buzzGain.gain.value = 0.16;
+  // The pulses ring through a small chest and throat: a few soft resonances,
+  // strongest low down, with just enough higher up to carry on small speakers.
+  const mix = ctx.createGain();
+  const resonances: Array<[frequency: number, q: number, gain: number]> = [
+    [95, 1.4, 0.3],
+    [215, 2.4, 1],
+    [450, 3, 1.3],
+    [1050, 2, 0.6],
+  ];
+  for (const [frequency, q, gain] of resonances) {
+    const band = ctx.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = frequency;
+    band.Q.value = q;
+    const amount = ctx.createGain();
+    amount.gain.value = gain;
+    rumbleCut.connect(band).connect(amount).connect(mix);
+  }
+  const body = ctx.createBiquadFilter();
+  body.type = "lowpass";
+  body.frequency.value = 140;
+  const bodyAmount = ctx.createGain();
+  bodyAmount.gain.value = 0.08;
+  rumbleCut.connect(body).connect(bodyAmount).connect(mix);
 
-  // ~25 pulses a second is what makes a rumble read as a purr.
-  const pulse = ctx.createGain();
-  pulse.gain.value = 0.5;
-  const lfo = ctx.createOscillator();
-  lfo.type = "sawtooth";
-  lfo.frequency.value = 25;
-  const lfoDepth = ctx.createGain();
-  lfoDepth.gain.value = 0.5;
-
-  // Slow in-and-out breathing: louder and slightly faster on the way in.
-  const breath = ctx.createGain();
-  breath.gain.value = 0.72;
-  const breathLfo = ctx.createOscillator();
-  breathLfo.type = "sine";
-  breathLfo.frequency.value = 0.42;
-  const breathDepth = ctx.createGain();
-  breathDepth.gain.value = 0.28;
-  const breathPitch = ctx.createGain();
-  breathPitch.gain.value = 1.6;
-
-  const smooth = ctx.createBiquadFilter();
-  smooth.type = "lowpass";
-  smooth.frequency.value = 900;
+  const soften = ctx.createBiquadFilter();
+  soften.type = "lowpass";
+  soften.frequency.value = 2200;
+  soften.Q.value = 0.5;
 
   const env = ctx.createGain();
   env.gain.setValueAtTime(0, t0);
@@ -90,23 +131,15 @@ export function buildPurr(
   const level = ctx.createGain();
   level.gain.value = LEVEL;
 
-  noise.connect(noiseLp).connect(pulse);
-  hum.connect(humGain).connect(pulse);
-  buzz.connect(buzzLp).connect(buzzGain).connect(pulse);
-  lfo.connect(lfoDepth).connect(pulse.gain);
-  breathLfo.connect(breathDepth).connect(breath.gain);
-  breathLfo.connect(breathPitch).connect(lfo.frequency);
-  pulse.connect(breath).connect(smooth).connect(env).connect(level).connect(out);
+  source.connect(rumbleCut);
+  mix.connect(soften).connect(env).connect(level).connect(out);
 
-  const sources = [noise, hum, buzz, lfo, breathLfo];
-  for (const source of sources) {
-    source.start(t0);
-    source.stop(end + 0.05);
-  }
+  source.start(t0);
+  source.stop(end + 0.05);
 
   let ended = false;
   let endedCallback: (() => void) | null = null;
-  noise.onended = () => {
+  source.onended = () => {
     if (ended) return;
     ended = true;
     level.disconnect();
@@ -119,7 +152,7 @@ export function buildPurr(
       try {
         env.gain.cancelScheduledValues(now);
         env.gain.setTargetAtTime(0, now, 0.03);
-        for (const source of sources) source.stop(now + 0.2);
+        source.stop(now + 0.2);
       } catch {
         // Already stopped.
       }
@@ -133,6 +166,8 @@ export function buildPurr(
 export interface PurrPlayer {
   /** Call from a user gesture so the browser allows sound later. */
   unlock(): void;
+  /** Work out the next purr ahead of time so starting it costs nothing. */
+  prime(seconds: number): void;
   /** Start a purr; false when the browser will not play sound right now. */
   start(seconds: number): boolean;
   /** Silence at once (tab hidden, purr over). */
@@ -146,6 +181,7 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
   let master: GainNode | null = null;
   let voice: PurrVoice | null = null;
   let muted = false;
+  let primed: AudioBuffer | null = null;
 
   const drop = () => {
     if (!voice) return;
@@ -185,11 +221,20 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
         master = null;
       }
     },
+    prime(seconds) {
+      if (!ctx) return;
+      try {
+        primed = purrExcitation(ctx, seconds);
+      } catch {
+        primed = null;
+      }
+    },
     start(seconds) {
       if (!ctx || !master || ctx.state !== "running" || seconds <= 0) return false;
       try {
         voice?.stop();
-        const next = buildPurr(ctx, master, ctx.currentTime + 0.02, seconds);
+        const next = buildPurr(ctx, master, ctx.currentTime + 0.02, seconds, primed ?? undefined);
+        primed = null;
         voice = next;
         next.onEnded(() => {
           if (voice !== next) return;

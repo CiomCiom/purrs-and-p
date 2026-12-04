@@ -7,6 +7,7 @@ import {
   type FeedingState,
   type Phase,
   type Point,
+  PURR_MS,
   canPickUp,
   inMouthZone,
   initialFeedingState,
@@ -172,6 +173,8 @@ export function QuietKitchen() {
     getPlayer().unlock();
     commit(release(gameRef.current, true, performance.now()));
     syncPhase();
+    // Shape the purr while the cat chews, so it starts on the dot.
+    window.setTimeout(() => playerRef.current?.prime(PURR_MS / 1000), 80);
     if (mouth && document.activeElement === mouth) food?.focus({ preventScroll: true });
   }, [commit, endDrag, getPlayer, syncPhase]);
 
