@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Feeding rules (phases, timings, drop zone) live as pure functions in `src/lib/feeding.ts`, tested in `src/test/feeding.test.ts`; components only call them. Why: the timing rules must be checkable without a browser.
+- Phases are derived from timestamps (`phaseAt`), never from counters or chained timers. Why: hidden tabs, rotation and repeat clicks must not stretch or restart the purr.
+- No runtime assets from outside the bundle: art is inline SVG, sound is synthesised in `src/lib/purr-audio.ts`, fonts are system stacks. Why: the game must run with no server or external dependency.
+- Scene styling is plain CSS under the "Quiet Kitchen" section of `src/styles.css`, with poses switched by `data-*` attributes on `.qk-root` and colours from tokens. Why: reduced-motion and pose changes stay in one place.

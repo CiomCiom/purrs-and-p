@@ -70,9 +70,37 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-apricot: var(--apricot);
+  --font-comic: var(--font-comic);
 }
 
 :root {
+  /* Quiet Kitchen palette: apricot lamplight, ink-blue shadows, warm paper. */
+  --paper: oklch(0.94 0.035 82);
+  --paper-shade: oklch(0.88 0.045 78);
+  --ink: oklch(0.2 0.055 268);
+  --night: oklch(0.25 0.07 266);
+  --shadow-blue: oklch(0.34 0.085 262);
+  --shadow-blue-soft: oklch(0.42 0.08 258);
+  --apricot: oklch(0.82 0.115 62);
+  --apricot-glow: oklch(0.91 0.085 78);
+  --apricot-deep: oklch(0.7 0.14 48);
+  --charcoal: oklch(0.43 0.014 265);
+  --charcoal-shade: oklch(0.35 0.03 266);
+  --cat-white: oklch(0.96 0.015 85);
+  --cat-eye: oklch(0.87 0.13 98);
+  --cat-pink: oklch(0.74 0.09 25);
+  --cat-mouth: oklch(0.36 0.09 18);
+  --ceramic: oklch(0.82 0.05 195);
+  --ceramic-band: oklch(0.6 0.08 215);
+  --ceramic-rim: oklch(0.93 0.03 95);
+  --food: oklch(0.58 0.11 38);
+  --food-light: oklch(0.7 0.1 48);
+  --gravy: oklch(0.46 0.09 45);
+  --font-comic: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
@@ -152,5 +180,585 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Quiet Kitchen: one comic panel. Poses are driven by data attributes */
+/* on .qk-root (data-phase, data-held, data-near).                     */
+/* ------------------------------------------------------------------ */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.qk-root {
+  position: fixed;
+  inset: 0;
+  padding: clamp(0.5rem, 1.6vmin, 1rem);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-comic);
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.qk-panel {
+  /* --s is the cat's size; everything in the scene is placed from it. */
+  --s: min(42dvh, 76vw, 32rem);
+  --cx: 50%;
+  --cy: 52%;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--shadow-blue);
+  border: 3px solid var(--ink);
+  border-radius: 14px 22px 16px 26px / 22px 14px 26px 16px;
+  box-shadow: 4px 5px 0 var(--paper-shade);
+}
+
+@media (orientation: landscape) {
+  .qk-panel {
+    --s: min(58dvh, 36vw, 32rem);
+  }
+}
+
+.qk-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.qk-floor {
+  position: absolute;
+  inset: calc(var(--cy) + var(--s) * 0.2) 0 0 0;
+  background-color: var(--night);
+}
+
+.qk-floor-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--cy) + var(--s) * 0.2);
+  border-top: 3px solid var(--ink);
+  border-radius: 50%;
+  transform: rotate(-0.25deg);
+}
+
+.qk-pool,
+.qk-halftone {
+  position: absolute;
+  left: calc(var(--cx) + var(--s) * 0.06);
+  top: calc(var(--cy) + var(--s) * 0.04);
+  width: calc(var(--s) * 2.15);
+  aspect-ratio: 600 / 520;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.qk-halftone {
+  background-image: radial-gradient(circle, var(--ink) 1.2px, transparent 1.6px);
+  background-size: 9px 9px;
+  opacity: 0.28;
+  mask-image: radial-gradient(ellipse at center, transparent 40%, black 58%, transparent 74%);
+}
+
+.qk-light-1 {
+  fill: var(--apricot-glow);
+}
+.qk-light-2 {
+  fill: var(--apricot);
+}
+.qk-light-3 {
+  fill: var(--apricot-deep);
+  opacity: 0.42;
+}
+
+.qk-window {
+  position: absolute;
+  right: 5%;
+  top: 11%;
+  width: clamp(4.5rem, 20vmin, 13rem);
+  pointer-events: none;
+}
+
+@media (orientation: portrait) and (max-width: 40rem) {
+  .qk-window {
+    display: none;
+  }
+}
+
+.qk-lamp {
+  position: absolute;
+  left: calc(var(--cx) + var(--s) * 0.4);
+  top: 0;
+  width: calc(var(--s) * 0.34);
+  height: max(3rem, calc(var(--cy) - var(--s) * 0.62));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.qk-cord {
+  flex: 1;
+  width: 3px;
+  background-color: var(--ink);
+}
+
+.qk-cat {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  width: var(--s);
+  height: var(--s);
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  --gx: 0;
+  --gy: 0;
+  --lean: 0;
+}
+
+.qk-bowl {
+  position: absolute;
+  left: calc(var(--cx) + var(--s) * 0.3);
+  top: calc(var(--cy) + var(--s) * 0.74);
+  width: max(calc(var(--s) * 0.5), 7.5rem);
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+@media (orientation: landscape) {
+  .qk-lamp {
+    left: calc(var(--cx) + var(--s) * 0.3);
+  }
+  .qk-bowl {
+    left: calc(var(--cx) + var(--s) * 0.7);
+    top: calc(var(--cy) + var(--s) * 0.36);
+  }
+}
+
+/* Ink and fills */
+.qk-ink {
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.qk-ink-thin {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.qk-thin,
+.qk-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qk-line {
+  stroke-width: 4.5;
+}
+.qk-no-fill {
+  fill: none;
+  stroke-width: 4;
+}
+.qk-whisker-under {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+.qk-whisker {
+  fill: none;
+  stroke: var(--cat-white);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.qk-cast {
+  fill: var(--ink);
+  opacity: 0.55;
+}
+.qk-f-charcoal {
+  fill: var(--charcoal);
+}
+.qk-f-shade {
+  fill: var(--charcoal-shade);
+}
+.qk-f-white {
+  fill: var(--cat-white);
+}
+.qk-f-ear {
+  fill: var(--cat-pink);
+}
+.qk-f-eye {
+  fill: var(--cat-eye);
+}
+.qk-f-mouth {
+  fill: var(--cat-mouth);
+}
+.qk-pupil {
+  fill: var(--ink);
+}
+.qk-glint {
+  fill: var(--cat-white);
+}
+.qk-f-lamp {
+  fill: var(--apricot-deep);
+}
+.qk-f-night {
+  fill: var(--night);
+}
+.qk-f-sill {
+  fill: var(--shadow-blue-soft);
+}
+.qk-f-ceramic {
+  fill: var(--ceramic);
+}
+.qk-f-ceramic-band {
+  fill: var(--ceramic-band);
+}
+.qk-f-ceramic-rim {
+  fill: var(--ceramic-rim);
+}
+.qk-f-gravy {
+  fill: var(--gravy);
+}
+.qk-f-food {
+  fill: var(--food);
+}
+.qk-f-food-light {
+  fill: var(--food-light);
+}
+.qk-f-shine {
+  fill: none;
+  stroke: var(--cat-white);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+/* Cat poses */
+.qk-tail,
+.qk-body,
+.qk-head,
+.qk-muzzle,
+.qk-eyes-open {
+  transform-box: fill-box;
+}
+
+.qk-tail {
+  transform-origin: 0% 80%;
+  animation: qk-tail 5.5s ease-in-out infinite alternate;
+}
+
+.qk-body {
+  transform-origin: 50% 100%;
+}
+
+.qk-head {
+  --tilt: -2deg;
+  --nod: 0px;
+  transform-origin: 50% 100%;
+  transform: translate(
+      calc(var(--gx) * var(--lean) * 10px),
+      calc(var(--lean) * 6px + var(--gy) * var(--lean) * 4px + var(--nod))
+    )
+    rotate(calc(var(--tilt) + var(--gx) * var(--lean) * 4deg)) scale(calc(1 + var(--lean) * 0.035));
+  transition: transform 200ms ease-out;
+}
+
+.qk-pupil,
+.qk-glint {
+  transform: translate(calc(var(--gx) * 7px), calc(var(--gy) * 3px));
+  transition: transform 140ms ease-out;
+}
+
+.qk-eyes-open {
+  transform-origin: 50% 50%;
+  animation: qk-blink 6.5s linear infinite;
+}
+
+.qk-eyes-closed,
+.qk-mouth-open,
+.qk-mouth-chew {
+  display: none;
+}
+
+.qk-root[data-near="true"] .qk-mouth-closed {
+  display: none;
+}
+.qk-root[data-near="true"] .qk-mouth-open {
+  display: inline;
+}
+
+.qk-root[data-phase="chewing"] .qk-mouth-closed {
+  display: none;
+}
+.qk-root[data-phase="chewing"] .qk-mouth-chew {
+  display: inline;
+}
+.qk-root[data-phase="chewing"] .qk-muzzle {
+  transform-origin: 50% 0%;
+  animation: qk-chew 175ms ease-in-out 4;
+}
+
+.qk-root[data-phase="purring"] .qk-eyes-open {
+  display: none;
+}
+.qk-root[data-phase="purring"] .qk-eyes-closed {
+  display: inline;
+}
+.qk-root[data-phase="purring"] .qk-head {
+  --tilt: -5deg;
+  --nod: 5px;
+  transition-duration: 500ms;
+}
+.qk-root[data-phase="purring"] .qk-body {
+  animation: qk-breathe 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes qk-tail {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes qk-blink {
+  0%,
+  95.5%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.5% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes qk-chew {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(3px) scaleY(1.18);
+  }
+}
+@keyframes qk-breathe {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.012, 1.022);
+  }
+}
+
+/* Interactive areas */
+.qk-mouth-btn,
+.qk-food-btn,
+.qk-mute {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.qk-mouth-btn:focus-visible,
+.qk-food-btn:focus-visible,
+.qk-mute:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px var(--ink);
+}
+
+.qk-mouth-btn {
+  position: absolute;
+  left: 51.5%;
+  top: 46.5%;
+  width: max(6rem, 38%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px dashed transparent;
+  background: transparent;
+  cursor: default;
+  transition: border-color 200ms ease-out;
+}
+
+.qk-root[data-held="select"] .qk-mouth-btn {
+  cursor: pointer;
+  border-color: color-mix(in oklab, var(--paper) 80%, transparent);
+}
+
+.qk-food-btn {
+  position: absolute;
+  inset: -0.5rem;
+  min-height: 5rem;
+  border: 0;
+  border-radius: 45% 55% 50% 50% / 40% 40% 60% 60%;
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+}
+
+.qk-root[data-held="drag"] .qk-food-btn {
+  cursor: grabbing;
+}
+.qk-food-btn[aria-disabled="true"],
+.qk-mouth-btn[aria-disabled="true"] {
+  cursor: default;
+}
+
+.qk-slot {
+  position: absolute;
+  left: 49%;
+  top: 34%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.qk-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: clamp(2.75rem, calc(var(--s) * 0.14), 4rem);
+  transform: translate(-50%, -50%);
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.35, 0.5, 1),
+    opacity 200ms ease-out;
+  filter: drop-shadow(0 2px 0 color-mix(in oklab, var(--ink) 35%, transparent));
+}
+
+.qk-root[data-held="drag"] .qk-piece {
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(-6deg)
+    scale(1.14);
+  transition: none;
+}
+
+.qk-root[data-held="select"] .qk-piece {
+  transform: translate(-50%, calc(-50% - 3.25rem)) rotate(-8deg) scale(1.14);
+}
+
+.qk-root[data-phase="chewing"] .qk-piece {
+  transform: translate(calc(-50% + var(--mx, 0px)), calc(-50% + var(--my, 0px))) scale(0.3);
+  opacity: 0;
+  transition:
+    transform 200ms ease-in,
+    opacity 200ms ease-in;
+}
+
+.qk-root[data-phase="purring"] .qk-piece {
+  transform: translate(-50%, -50%) scale(0.6);
+  opacity: 0;
+  transition: none;
+}
+
+/* Lettering */
+.qk-caption {
+  position: absolute;
+  left: clamp(0.5rem, 2vmin, 1.25rem);
+  top: clamp(0.5rem, 2vmin, 1.25rem);
+  max-width: min(62%, 19rem);
+  padding: 0.5rem 0.8rem 0.6rem;
+  background-color: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 4px 9px 5px 10px / 9px 4px 10px 5px;
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-1.2deg);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.qk-title {
+  font-size: clamp(1.15rem, 3.4vmin, 1.7rem);
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.qk-hint {
+  margin-top: 0.3rem;
+  font-size: clamp(0.8rem, 2vmin, 0.95rem);
+  line-height: 1.25;
+}
+
+.qk-hint-alt {
+  margin-top: 0.15rem;
+  font-size: clamp(0.72rem, 1.7vmin, 0.82rem);
+  font-style: italic;
+  color: var(--shadow-blue);
+}
+
+.qk-mute {
+  position: absolute;
+  left: clamp(0.5rem, 2vmin, 1.25rem);
+  bottom: clamp(0.5rem, 2vmin, 1.25rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  font-family: var(--font-comic);
+  font-size: 0.82rem;
+  color: var(--ink);
+  background-color: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 10px 6px 11px 5px / 6px 10px 5px 11px;
+  box-shadow: 2px 2px 0 var(--ink);
+  z-index: 4;
+}
+
+.qk-mute svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.qk-purr {
+  position: absolute;
+  left: 76%;
+  top: 9%;
+  font-size: clamp(1rem, calc(var(--s) * 0.065), 1.6rem);
+  font-style: italic;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  transform: rotate(-7deg);
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+  pointer-events: none;
+}
+
+.qk-purr[data-show="true"] {
+  opacity: 0.85;
+}
+
+.qk-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.11 0 0 0 0 0.2 0.9 0 0 0 -0.22'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Reduced motion: the cat changes pose, nothing sways, slides or shakes. */
+@media (prefers-reduced-motion: reduce) {
+  .qk-root *,
+  .qk-root *::before,
+  .qk-root *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
