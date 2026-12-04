@@ -20,12 +20,6 @@ export function CatArt() {
             yChannelSelector="G"
           />
         </filter>
-        <clipPath id="qk-eye-left">
-          <ellipse cx="172" cy="142" rx="15.5" ry="13.5" />
-        </clipPath>
-        <clipPath id="qk-eye-right">
-          <ellipse cx="240" cy="146" rx="17.5" ry="14.5" />
-        </clipPath>
       </defs>
 
       <ellipse className="qk-cast" cx="178" cy="366" rx="136" ry="15" />
@@ -101,15 +95,12 @@ export function CatArt() {
             <ellipse className="qk-f-eye qk-ink-thin" cx="240" cy="146" rx="19" ry="16" />
             <ellipse className="qk-pupil" cx="240" cy="146" rx="7" ry="11" />
             <circle className="qk-glint" cx="245" cy="140" r="2.8" />
-            {/* Lids slide in for the pleased squint. */}
-            <g clipPath="url(#qk-eye-left)">
-              <path className="qk-lid qk-lid-top" d="M150 118 H194 V135 Q172 131 150 135 Z" />
-              <path className="qk-lid qk-lid-bottom" d="M150 166 H194 V155 Q172 139 150 155 Z" />
-            </g>
-            <g clipPath="url(#qk-eye-right)">
-              <path className="qk-lid qk-lid-top" d="M216 120 H264 V139 Q240 134 216 139 Z" />
-              <path className="qk-lid qk-lid-bottom" d="M216 172 H264 V160 Q240 143 216 160 Z" />
-            </g>
+          </g>
+          {/* Blissful, squeezed-shut smiling eyes for when food is close. */}
+          <g className="qk-eyes-happy">
+            <path className="qk-line" d="M152 149 Q168 129 191 143" />
+            <path className="qk-line" d="M220 146 Q244 131 262 152" />
+            <path className="qk-thin" d="M149 143 l-6 -3 M265 146 l6 -3" />
           </g>
           <g className="qk-eyes-closed">
             <path className="qk-line" d="M155 143 Q172 157 189 143" />
@@ -131,13 +122,10 @@ export function CatArt() {
             <g className="qk-mouth-smile">
               <path
                 className="qk-line"
-                d="M206 175 L206 182 M206 182 Q191 204 170 187 M206 182 Q221 204 242 187"
+                d="M206 175 L206 181 M206 181 Q189 203 164 178 M206 181 Q223 203 248 178"
               />
-              <path
-                className="qk-f-ear qk-ink-thin"
-                d="M198 191 Q206 205 214 191 Q206 187 198 191 Z"
-              />
-              <path className="qk-thin" d="M170 187 q-5 -3 -5 -9 M242 187 q5 -3 5 -9" />
+              <path className="qk-thin" d="M164 178 q-6 -4 -6 -11 M248 178 q6 -4 6 -11" />
+              <path className="qk-thin" d="M196 204 q10 5 20 0" />
             </g>
             <g className="qk-mouth-open">
               <path
