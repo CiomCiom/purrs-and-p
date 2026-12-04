@@ -480,8 +480,8 @@ body {
 
 .qk-pupil,
 .qk-glint {
-  transform: translate(calc(var(--gx) * 7px), calc(var(--gy) * 3px));
-  transition: transform 140ms ease-out;
+  /* Eased frame by frame in QuietKitchen.tsx, so no transition here. */
+  transform: translate(calc(var(--gx) * 8px), calc(var(--gy) * 4.5px));
 }
 
 .qk-eyes-open {

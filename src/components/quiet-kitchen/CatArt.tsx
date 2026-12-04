@@ -96,10 +96,10 @@ export function CatArt() {
 
           <g className="qk-eyes-open">
             <ellipse className="qk-f-eye qk-ink-thin" cx="172" cy="142" rx="17" ry="15" />
-            <ellipse className="qk-pupil" cx="172" cy="142" rx="6.5" ry="11" />
+            <ellipse className="qk-pupil" cx="172" cy="142" rx="6.5" ry="10" />
             <circle className="qk-glint" cx="177" cy="136" r="2.6" />
             <ellipse className="qk-f-eye qk-ink-thin" cx="240" cy="146" rx="19" ry="16" />
-            <ellipse className="qk-pupil" cx="240" cy="146" rx="7" ry="12" />
+            <ellipse className="qk-pupil" cx="240" cy="146" rx="7" ry="11" />
             <circle className="qk-glint" cx="245" cy="140" r="2.8" />
             {/* Lids slide in for the pleased squint. */}
             <g clipPath="url(#qk-eye-left)">

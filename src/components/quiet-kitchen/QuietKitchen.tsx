@@ -33,6 +33,8 @@ const TOUCH_LIFT = 56;
 const TAP_SLOP = 8;
 /** Matches the lift of a selected piece in CSS (3.25rem). */
 const SELECT_LIFT = 52;
+/** How quickly the eyes catch up with what they follow, in ms. */
+const GAZE_EASE_MS = 110;
 /** A click this soon after a pointer event was already handled by it, in ms. */
 const POINTER_CLICK_WINDOW = 600;
 
@@ -45,6 +47,63 @@ interface Drag {
   home: Point;
   mouth: Point;
   radius: number;
+}
+
+type GazeValues = [gx: number, gy: number, lean: number];
+
+interface Gaze {
+  /** Ease toward these values, or take them at once when `instant`. */
+  lookToward(target: GazeValues, instant: boolean): void;
+  cancel(): void;
+}
+
+/** Eases the cat's gaze toward its target a little every frame, so the eyes glide. */
+function createGaze(getCat: () => HTMLElement | null): Gaze {
+  let current: GazeValues = [0, 0, 0];
+  let target: GazeValues = [0, 0, 0];
+  let frame: number | null = null;
+  let last = 0;
+
+  const paint = () => {
+    const cat = getCat();
+    if (!cat) return;
+    cat.style.setProperty("--gx", current[0].toFixed(4));
+    cat.style.setProperty("--gy", current[1].toFixed(4));
+    cat.style.setProperty("--lean", current[2].toFixed(4));
+  };
+
+  const glide = (now: number) => {
+    const blend = 1 - Math.exp(-Math.min(64, Math.max(0, now - last)) / GAZE_EASE_MS);
+    last = now;
+    const next: GazeValues = [
+      current[0] + (target[0] - current[0]) * blend,
+      current[1] + (target[1] - current[1]) * blend,
+      current[2] + (target[2] - current[2]) * blend,
+    ];
+    const settled = next.every((value, index) => Math.abs((target[index] ?? 0) - value) < 0.002);
+    current = settled ? target : next;
+    paint();
+    frame = settled ? null : window.requestAnimationFrame(glide);
+  };
+
+  return {
+    lookToward(next, instant) {
+      target = next;
+      if (instant) {
+        if (frame !== null) window.cancelAnimationFrame(frame);
+        frame = null;
+        current = next;
+        paint();
+      } else if (frame === null) {
+        last = performance.now();
+        frame = window.requestAnimationFrame(glide);
+      }
+    },
+    cancel() {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      frame = null;
+    },
+  };
 }
 
 function centerOf(element: Element): Point {
@@ -89,6 +148,8 @@ export function QuietKitchen() {
     return playerRef.current;
   }, []);
 
+  const gazeRef = useRef<Gaze | null>(null);
+
   /** Point the cat's eyes (and lean) at a spot on screen, or at the bowl. */
   const lookAt = useCallback((target: Point | null, leanIn = false) => {
     const cat = catRef.current;
@@ -101,7 +162,8 @@ export function QuietKitchen() {
     const dx = spot.x - eyes.x;
     const dy = spot.y - eyes.y;
     const distance = Math.hypot(dx, dy) || 1;
-    const reach = Math.min(1, distance / (rect.width * 0.35)) * (target ? 1 : 0.7);
+    // The glance grows gradually with distance, so the eyes glide instead of snapping to the rim.
+    const reach = Math.tanh(distance / (rect.width * 0.6)) * (target ? 1 : 0.7);
     let gx = (dx / distance) * reach;
     let gy = (dy / distance) * reach;
     let lean = target && leanIn ? Math.min(1, Math.max(0, 1 - distance / (rect.width * 1.1))) : 0;
@@ -111,9 +173,8 @@ export function QuietKitchen() {
       gy = Math.round(gy * 2) / 2;
       lean = lean > 0.45 ? 1 : 0;
     }
-    cat.style.setProperty("--gx", gx.toFixed(3));
-    cat.style.setProperty("--gy", gy.toFixed(3));
-    cat.style.setProperty("--lean", lean.toFixed(3));
+    gazeRef.current ??= createGaze(() => catRef.current);
+    gazeRef.current.lookToward([gx, gy, lean], reducedMotion.current);
   }, []);
 
   /** Bring the visible phase in line with the clock and arm the next change. */
@@ -396,6 +457,7 @@ export function QuietKitchen() {
   useEffect(
     () => () => {
       window.clearTimeout(timerRef.current);
+      gazeRef.current?.cancel();
       playerRef.current?.dispose();
       playerRef.current = null;
     },
