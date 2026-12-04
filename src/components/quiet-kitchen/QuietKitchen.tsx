@@ -467,6 +467,8 @@ export function QuietKitchen() {
   const selected = game.held === "select";
   const eager = nearBowl && phase === "ready" && game.held === "none";
   const near = phase === "ready" && (dragNear || (selected && mouthHot));
+  // The smile stays on once a piece is in hand, until the mouth opens for it.
+  const smiling = eager || (phase === "ready" && game.held !== "none" && !near);
   const audible = soundPlaying && !muted;
   const purring = phase === "purring";
 
@@ -478,6 +480,7 @@ export function QuietKitchen() {
       data-held={game.held}
       data-near={near ? "true" : "false"}
       data-eager={eager ? "true" : "false"}
+      data-smile={smiling ? "true" : "false"}
       data-audible={audible ? "true" : "false"}
       onContextMenu={(event) => event.preventDefault()}
     >

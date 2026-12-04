@@ -495,10 +495,10 @@ body {
 .qk-root[data-eager="true"] .qk-eyes-happy {
   display: inline;
 }
-.qk-root[data-eager="true"] .qk-mouth-closed {
+.qk-root[data-smile="true"] .qk-mouth-closed {
   display: none;
 }
-.qk-root[data-eager="true"] .qk-mouth-smile {
+.qk-root[data-smile="true"] .qk-mouth-smile {
   display: inline;
 }
 
