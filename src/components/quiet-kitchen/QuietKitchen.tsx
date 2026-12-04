@@ -313,6 +313,8 @@ export function QuietKitchen() {
     lastPointerAt.current = performance.now();
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
+    // Touch activation is granted on release, not reliably on pointerdown.
+    getPlayer().unlock();
     const atMouth = moveDrag(drag, event.clientX, event.clientY);
     if (atMouth) {
       feed();
@@ -355,6 +357,7 @@ export function QuietKitchen() {
     const next = !muted;
     setMuted(next);
     getPlayer().setMuted(next);
+    if (!next) getPlayer().unlock();
   };
 
   // Where the cat looks follows what is happening.

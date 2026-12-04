@@ -35,3 +35,4 @@ use the editor.
 - Phases are derived from timestamps (`phaseAt`), never from counters or chained timers. Why: hidden tabs, rotation and repeat clicks must not stretch or restart the purr.
 - No runtime assets from outside the bundle: art is inline SVG, sound is synthesised in `src/lib/purr-audio.ts`, fonts are system stacks. Why: the game must run with no server or external dependency.
 - Scene styling is plain CSS under the "Quiet Kitchen" section of `src/styles.css`, with poses switched by `data-*` attributes on `.qk-root` and colours from tokens. Why: reduced-motion and pose changes stay in one place.
+- Unlock Web Audio with a silent source during completed user gestures and keep the idle context running silently; stop voices, not the context. Why: mobile touch activation and asynchronous suspend/resume races must not block delayed purring.

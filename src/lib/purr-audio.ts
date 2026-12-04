@@ -189,10 +189,6 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
     onPlayingChange(false);
   };
 
-  const rest = () => {
-    if (ctx && ctx.state === "running") void ctx.suspend().catch(() => undefined);
-  };
-
   return {
     unlock() {
       try {
@@ -216,6 +212,13 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
           };
         }
         if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
+        // Mobile Safari needs a source started inside a completed touch gesture,
+        // not just resume() during pointerdown. This buffer is entirely silent.
+        const silent = ctx.createBufferSource();
+        silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        silent.connect(ctx.destination);
+        silent.onended = () => silent.disconnect();
+        silent.start();
       } catch {
         ctx = null;
         master = null;
@@ -239,7 +242,6 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
         next.onEnded(() => {
           if (voice !== next) return;
           drop();
-          rest();
         });
         onPlayingChange(true);
         return true;
@@ -253,7 +255,8 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
         voice.stop();
         drop();
       }
-      rest();
+      // Leave the unlocked context running silently. An asynchronous suspend
+      // can otherwise race the next touch's resume and block its delayed purr.
     },
     setMuted(next) {
       muted = next;
