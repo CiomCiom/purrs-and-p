@@ -36,3 +36,5 @@ use the editor.
 - No runtime assets from outside the bundle: art is inline SVG, sound is synthesised in `src/lib/purr-audio.ts`, fonts are system stacks. Why: the game must run with no server or external dependency.
 - Scene styling is plain CSS under the "Quiet Kitchen" section of `src/styles.css`, with poses switched by `data-*` attributes on `.qk-root` and colours from tokens. Why: reduced-motion and pose changes stay in one place.
 - Unlock Web Audio with a silent source during completed user gestures and keep the idle context running silently; stop voices, not the context. Why: mobile touch activation and asynchronous suspend/resume races must not block delayed purring.
+- Any finished gesture (tap, release, key) asks the purr player to unlock, a purr the browser blocked starts late for its remaining time unless it was stopped, and the audio session is set to "playback". Why: iPhone does not always treat the end of a drag as permission for sound, and its silent switch mutes Web Audio otherwise.
+- Keep clear purr energy above 500 Hz and a limiter before the output. Why: phone speakers reproduce almost nothing lower, so a bass-only purr is inaudible there.

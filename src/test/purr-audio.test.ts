@@ -22,6 +22,11 @@ function audioHarness() {
       gain: param(),
       frequency: param(),
       Q: param(),
+      threshold: param(),
+      knee: param(),
+      ratio: param(),
+      attack: param(),
+      release: param(),
       type: "",
     };
     result.connect.mockImplementation(() => result);
@@ -42,6 +47,7 @@ function audioHarness() {
     close = vi.fn(async () => {});
     createGain = node;
     createBiquadFilter = node;
+    createDynamicsCompressor = node;
     createBuffer(_channels: number, length: number) {
       const data = new Float32Array(length);
       return { getChannelData: () => data };
@@ -87,6 +93,31 @@ describe("mobile purr playback", () => {
     player.stop();
     expect(playing).toHaveBeenLastCalledWith(false);
     expect(player.start(10)).toBe(true);
+    player.dispose();
+  });
+
+  it("lets a purr the browser blocked be heard once a touch allows sound", async () => {
+    audioHarness();
+    const playing = vi.fn();
+    const player = createPurrPlayer(playing);
+    expect(player.start(10)).toBe(false);
+    player.unlock();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(playing).toHaveBeenLastCalledWith(true);
+    player.dispose();
+  });
+
+  it("does not bring back a blocked purr after it was stopped", async () => {
+    audioHarness();
+    const playing = vi.fn();
+    const player = createPurrPlayer(playing);
+    expect(player.start(10)).toBe(false);
+    player.stop();
+    player.unlock();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(playing).not.toHaveBeenCalledWith(true);
     player.dispose();
   });
 });

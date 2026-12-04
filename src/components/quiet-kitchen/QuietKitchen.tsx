@@ -432,6 +432,14 @@ export function QuietKitchen() {
       else if (gameRef.current.held === "none") lookAt(pointerRef.current);
     };
 
+    // Phones only allow sound from certain finished gestures, and not always from
+    // the end of a drag, so every tap, release and key press asks for it.
+    const allowSound = () => getPlayer().unlock();
+    const gestures = ["touchend", "pointerup", "mousedown", "click", "keydown"] as const;
+    for (const type of gestures) {
+      document.addEventListener(type, allowSound, { capture: true, passive: true });
+    }
+
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("visibilitychange", onVisibility);
     document.documentElement.addEventListener("mouseleave", onPointerLeave);
@@ -444,6 +452,7 @@ export function QuietKitchen() {
     window.addEventListener("orientationchange", onResize);
     return () => {
       motion.removeEventListener("change", applyMotion);
+      for (const type of gestures) document.removeEventListener(type, allowSound, true);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("visibilitychange", onVisibility);
       document.documentElement.removeEventListener("mouseleave", onPointerLeave);
@@ -455,7 +464,7 @@ export function QuietKitchen() {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
     };
-  }, [cancelHold, lookAt, syncPhase]);
+  }, [cancelHold, getPlayer, lookAt, syncPhase]);
 
   useEffect(
     () => () => {

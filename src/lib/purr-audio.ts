@@ -3,7 +3,7 @@
 
 type AudioCtor = typeof AudioContext;
 
-const LEVEL = 0.8;
+const LEVEL = 1.25;
 
 const between = (low: number, high: number) => low + Math.random() * (high - low);
 
@@ -99,7 +99,9 @@ export function buildPurr(
     [95, 1.4, 0.3],
     [215, 2.4, 1],
     [450, 3, 1.3],
-    [1050, 2, 0.6],
+    // Phone speakers reproduce little below about 500 Hz, so these two carry the purr there.
+    [720, 2.2, 0.9],
+    [1050, 2, 0.95],
   ];
   for (const [frequency, q, gain] of resonances) {
     const band = ctx.createBiquadFilter();
@@ -131,8 +133,16 @@ export function buildPurr(
   const level = ctx.createGain();
   level.gain.value = LEVEL;
 
+  // Holds the loudest pulses back so the raised level never clips.
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -9;
+  limiter.knee.value = 8;
+  limiter.ratio.value = 8;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.08;
+
   source.connect(rumbleCut);
-  mix.connect(soften).connect(env).connect(level).connect(out);
+  mix.connect(soften).connect(env).connect(level).connect(limiter).connect(out);
 
   source.start(t0);
   source.stop(end + 0.05);
@@ -142,7 +152,7 @@ export function buildPurr(
   source.onended = () => {
     if (ended) return;
     ended = true;
-    level.disconnect();
+    limiter.disconnect();
     endedCallback?.();
   };
 
@@ -182,6 +192,36 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
   let voice: PurrVoice | null = null;
   let muted = false;
   let primed: AudioBuffer | null = null;
+  let silentPlayed = false;
+  /** When a purr the browser would not play yet is due to end (performance.now ms). */
+  let waitingUntil: number | null = null;
+
+  const begin = (seconds: number): boolean => {
+    if (!ctx || !master) return false;
+    try {
+      voice?.stop();
+      const next = buildPurr(ctx, master, ctx.currentTime + 0.02, seconds, primed ?? undefined);
+      primed = null;
+      voice = next;
+      next.onEnded(() => {
+        if (voice !== next) return;
+        drop();
+      });
+      onPlayingChange(true);
+      return true;
+    } catch {
+      voice = null;
+      return false;
+    }
+  };
+
+  /** Sound has just been allowed: let the purr already under way be heard for what is left of it. */
+  const startWaiting = () => {
+    if (waitingUntil === null || voice || !ctx || ctx.state !== "running") return;
+    const left = (waitingUntil - performance.now()) / 1000;
+    waitingUntil = null;
+    if (left > 0.6) begin(left);
+  };
 
   const drop = () => {
     if (!voice) return;
@@ -205,13 +245,28 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
           master.gain.value = muted ? 0 : 1;
           master.connect(created.destination);
           created.onstatechange = () => {
-            if (voice && created.state !== "running") {
+            if (created.state === "running") {
+              startWaiting();
+            } else if (voice) {
               voice.stop();
               drop();
             }
           };
+          // On iPhone, play like a game's own sound rather than a ringtone,
+          // so the ring/silent switch does not swallow the purr.
+          try {
+            const session = (navigator as unknown as { audioSession?: { type: string } })
+              .audioSession;
+            if (session) session.type = "playback";
+          } catch {
+            // Not supported here.
+          }
         }
-        if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
+        if (ctx.state === "running" && silentPlayed) return;
+        void ctx
+          .resume()
+          .then(startWaiting)
+          .catch(() => undefined);
         // Mobile Safari needs a source started inside a completed touch gesture,
         // not just resume() during pointerdown. This buffer is entirely silent.
         const silent = ctx.createBufferSource();
@@ -219,6 +274,7 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
         silent.connect(ctx.destination);
         silent.onended = () => silent.disconnect();
         silent.start();
+        silentPlayed = true;
       } catch {
         ctx = null;
         master = null;
@@ -233,24 +289,17 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
       }
     },
     start(seconds) {
-      if (!ctx || !master || ctx.state !== "running" || seconds <= 0) return false;
-      try {
-        voice?.stop();
-        const next = buildPurr(ctx, master, ctx.currentTime + 0.02, seconds, primed ?? undefined);
-        primed = null;
-        voice = next;
-        next.onEnded(() => {
-          if (voice !== next) return;
-          drop();
-        });
-        onPlayingChange(true);
-        return true;
-      } catch {
-        voice = null;
+      if (seconds <= 0) return false;
+      if (!ctx || !master || ctx.state !== "running") {
+        // Not allowed yet: remember it, in case a later touch unlocks sound mid-purr.
+        waitingUntil = performance.now() + seconds * 1000;
         return false;
       }
+      waitingUntil = null;
+      return begin(seconds);
     },
     stop() {
+      waitingUntil = null;
       if (voice) {
         voice.stop();
         drop();
@@ -263,6 +312,7 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
       if (ctx && master) master.gain.setTargetAtTime(next ? 0 : 1, ctx.currentTime, 0.04);
     },
     dispose() {
+      waitingUntil = null;
       voice?.stop();
       voice = null;
       if (ctx) void ctx.close().catch(() => undefined);
