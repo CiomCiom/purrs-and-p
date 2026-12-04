@@ -133,7 +133,10 @@ export function CatArt() {
                 className="qk-line"
                 d="M206 175 L206 182 M206 182 Q191 204 170 187 M206 182 Q221 204 242 187"
               />
-              <path className="qk-f-ear qk-ink-thin" d="M198 191 Q206 205 214 191 Q206 187 198 191 Z" />
+              <path
+                className="qk-f-ear qk-ink-thin"
+                d="M198 191 Q206 205 214 191 Q206 187 198 191 Z"
+              />
               <path className="qk-thin" d="M170 187 q-5 -3 -5 -9 M242 187 q5 -3 5 -9" />
             </g>
             <g className="qk-mouth-open">
