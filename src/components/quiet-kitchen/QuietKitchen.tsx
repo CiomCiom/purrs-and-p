@@ -547,7 +547,7 @@ export function QuietKitchen() {
         </div>
 
         <header className="qk-caption">
-          <h1 className="qk-title">Quiet Kitchen</h1>
+          <h1 className="qk-title">Feed the Kitty</h1>
           <p className="qk-hint">Drag a piece of food to the cat.</p>
           <p className="qk-hint qk-hint-alt">Select a piece of food, then select the cat.</p>
         </header>

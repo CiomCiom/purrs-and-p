@@ -80,13 +80,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Quiet Kitchen" },
+      { title: "Feed the Kitty" },
       {
         name: "description",
         content: "A tiny late-evening comic you can play: feed the cat and listen to it purr.",
       },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Quiet Kitchen" },
+      { property: "og:title", content: "Feed the Kitty" },
       {
         property: "og:description",
         content: "A tiny late-evening comic you can play: feed the cat and listen to it purr.",

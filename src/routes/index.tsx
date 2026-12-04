@@ -10,9 +10,9 @@ const description =
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Quiet Kitchen" },
+      { title: "Feed the Kitty" },
       { name: "description", content: description },
-      { property: "og:title", content: "Quiet Kitchen" },
+      { property: "og:title", content: "Feed the Kitty" },
       { property: "og:description", content: description },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
