@@ -489,6 +489,30 @@ body {
   animation: qk-blink 6.5s linear infinite;
 }
 
+.qk-lid {
+  fill: var(--charcoal);
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  transition: transform 180ms ease-out;
+}
+.qk-lid-top {
+  transform: translateY(-24px);
+}
+.qk-lid-bottom {
+  transform: translateY(18px);
+}
+.qk-root[data-eager="true"] .qk-lid {
+  transform: none;
+}
+.qk-root[data-eager="true"] .qk-mouth-closed {
+  display: none;
+}
+.qk-root[data-eager="true"] .qk-mouth-smile {
+  display: inline;
+}
+
+.qk-mouth-smile,
 .qk-eyes-closed,
 .qk-mouth-open,
 .qk-mouth-chew {

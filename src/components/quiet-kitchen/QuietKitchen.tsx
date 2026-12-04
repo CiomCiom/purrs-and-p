@@ -74,6 +74,9 @@ export function QuietKitchen() {
   const timerRef = useRef<number | undefined>(undefined);
   const lastPointerAt = useRef(Number.NEGATIVE_INFINITY);
   const reducedMotion = useRef(false);
+  /** Where the cursor last was, or null when there is none to watch. */
+  const pointerRef = useRef<Point | null>(null);
+  const [nearBowl, setNearBowl] = useState(false);
 
   const commit = useCallback((next: FeedingState) => {
     if (next === gameRef.current) return;
@@ -87,7 +90,7 @@ export function QuietKitchen() {
   }, []);
 
   /** Point the cat's eyes (and lean) at a spot on screen, or at the bowl. */
-  const lookAt = useCallback((target: Point | null) => {
+  const lookAt = useCallback((target: Point | null, leanIn = false) => {
     const cat = catRef.current;
     const slot = slotRef.current;
     if (!cat || !slot) return;
@@ -101,7 +104,7 @@ export function QuietKitchen() {
     const reach = Math.min(1, distance / (rect.width * 0.35)) * (target ? 1 : 0.7);
     let gx = (dx / distance) * reach;
     let gy = (dy / distance) * reach;
-    let lean = target ? Math.min(1, Math.max(0, 1 - distance / (rect.width * 1.1))) : 0;
+    let lean = target && leanIn ? Math.min(1, Math.max(0, 1 - distance / (rect.width * 1.1))) : 0;
     if (reducedMotion.current) {
       // Poses instead of motion: a few fixed glances, leaning or not.
       gx = Math.round(gx * 2) / 2;
@@ -188,7 +191,7 @@ export function QuietKitchen() {
       }
       const near = inMouthZone(piece, drag.mouth, drag.radius);
       setDragNear(near);
-      lookAt(piece);
+      lookAt(piece, true);
       return near;
     },
     [lookAt],
@@ -299,9 +302,9 @@ export function QuietKitchen() {
     const slot = slotRef.current;
     if (game.held === "select" && slot) {
       const home = centerOf(slot);
-      lookAt({ x: home.x, y: home.y - SELECT_LIFT });
+      lookAt({ x: home.x, y: home.y - SELECT_LIFT }, true);
     } else {
-      lookAt(null);
+      lookAt(pointerRef.current);
     }
   }, [game.held, phase, lookAt]);
 
@@ -309,10 +312,36 @@ export function QuietKitchen() {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const applyMotion = () => {
       reducedMotion.current = motion.matches;
-      if (!dragRef.current) lookAt(null);
+      if (!dragRef.current) lookAt(pointerRef.current);
     };
     applyMotion();
     motion.addEventListener("change", applyMotion);
+
+    // With nothing in hand the cat watches the cursor, and brightens when it nears the bowl.
+    const forgetPointer = () => {
+      pointerRef.current = null;
+      setNearBowl(false);
+      if (!dragRef.current && gameRef.current.held === "none") lookAt(null);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const point = { x: event.clientX, y: event.clientY };
+      pointerRef.current = point;
+      const bowl = foodRef.current?.getBoundingClientRect();
+      if (bowl) {
+        const dx = point.x - (bowl.left + bowl.width / 2);
+        const dy = point.y - (bowl.top + bowl.height / 2);
+        setNearBowl(Math.hypot(dx, dy) <= Math.max(bowl.width * 0.85, 110));
+      }
+      if (!dragRef.current && gameRef.current.held === "none") lookAt(point);
+    };
+    // A lifted finger is gone; a mouse stays where it was.
+    const onPointerGone = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") forgetPointer();
+    };
+    const onPointerLeave = () => {
+      if (dragRef.current) cancelHold();
+      forgetPointer();
+    };
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && gameRef.current.held !== "none") cancelHold();
@@ -336,12 +365,15 @@ export function QuietKitchen() {
     // Rotating or resizing mid-drag returns the piece; the purr clock is untouched.
     const onResize = () => {
       if (dragRef.current) cancelHold();
-      else if (gameRef.current.held === "none") lookAt(null);
+      else if (gameRef.current.held === "none") lookAt(pointerRef.current);
     };
 
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("visibilitychange", onVisibility);
-    document.documentElement.addEventListener("mouseleave", dropDrag);
+    document.documentElement.addEventListener("mouseleave", onPointerLeave);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerGone);
+    window.addEventListener("pointercancel", onPointerGone);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("blur", dropDrag);
     window.addEventListener("resize", onResize);
@@ -350,7 +382,10 @@ export function QuietKitchen() {
       motion.removeEventListener("change", applyMotion);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("visibilitychange", onVisibility);
-      document.documentElement.removeEventListener("mouseleave", dropDrag);
+      document.documentElement.removeEventListener("mouseleave", onPointerLeave);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerGone);
+      window.removeEventListener("pointercancel", onPointerGone);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("blur", dropDrag);
       window.removeEventListener("resize", onResize);
@@ -368,6 +403,7 @@ export function QuietKitchen() {
   );
 
   const selected = game.held === "select";
+  const eager = nearBowl && phase === "ready" && game.held === "none";
   const near = phase === "ready" && (dragNear || (selected && mouthHot));
   const audible = soundPlaying && !muted;
   const purring = phase === "purring";
@@ -379,6 +415,7 @@ export function QuietKitchen() {
       data-phase={phase}
       data-held={game.held}
       data-near={near ? "true" : "false"}
+      data-eager={eager ? "true" : "false"}
       data-audible={audible ? "true" : "false"}
       onContextMenu={(event) => event.preventDefault()}
     >
