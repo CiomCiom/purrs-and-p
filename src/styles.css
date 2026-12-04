@@ -697,7 +697,6 @@ body {
 
 .qk-title {
   font-size: clamp(1.15rem, 3.4vmin, 1.7rem);
-  font-style: italic;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0.01em;
