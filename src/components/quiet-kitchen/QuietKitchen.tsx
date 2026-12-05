@@ -276,6 +276,7 @@ export function QuietKitchen() {
     else return;
 
     getPlayer().unlock();
+    getPlayer().prime(PURR_MS / 1000);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -345,6 +346,7 @@ export function QuietKitchen() {
     const next = pickUp(state, "select", performance.now());
     if (next !== state) {
       getPlayer().unlock();
+      getPlayer().prime(PURR_MS / 1000);
       commit(next);
     }
   };

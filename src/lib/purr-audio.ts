@@ -173,6 +173,63 @@ export function buildPurr(
   };
 }
 
+/** Sample rate of the purr rendered for media playback: enough for its sub-2.2 kHz sound. */
+const MEDIA_RATE = 22050;
+
+/** Mono 16-bit WAV, so a rendered purr can play through an ordinary media element. */
+export function encodeWav(samples: Float32Array, rate: number): Blob {
+  const bytes = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(bytes);
+  const text = (at: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) view.setUint8(at + i, value.charCodeAt(i));
+  };
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[i] ?? 0));
+    view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+type OfflineCtor = new (channels: number, length: number, rate: number) => OfflineAudioContext;
+
+/** The same purr, rendered ahead of time instead of played live. */
+async function renderPurrSamples(seconds: number): Promise<Float32Array | null> {
+  const w = window as unknown as {
+    OfflineAudioContext?: OfflineCtor;
+    webkitOfflineAudioContext?: OfflineCtor;
+  };
+  const Ctor = w.OfflineAudioContext ?? w.webkitOfflineAudioContext;
+  if (!Ctor) return null;
+  const offline = new Ctor(1, Math.ceil(MEDIA_RATE * (seconds + 0.1)), MEDIA_RATE);
+  buildPurr(offline, offline.destination, 0, seconds);
+  const rendered = await new Promise<AudioBuffer>((resolve, reject) => {
+    // Older WebKit only reports through oncomplete; newer browsers return a promise.
+    offline.oncomplete = (event) => resolve(event.renderedBuffer);
+    const result = offline.startRendering() as Promise<AudioBuffer> | undefined;
+    result?.then(resolve, reject);
+  });
+  return rendered.getChannelData(0);
+}
+
+/** iPhone and iPad, including iPads that report themselves as a Mac. */
+function isAppleTouch(): boolean {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 export interface PurrPlayer {
   /** Call from a user gesture so the browser allows sound later. */
   unlock(): void;
@@ -186,20 +243,47 @@ export interface PurrPlayer {
   dispose(): void;
 }
 
+/**
+ * Plays the purr live through Web Audio, or as a pre-rendered track through a
+ * media element. iPhone and iPad (Safari and in-app browsers such as LinkedIn's)
+ * use the media element first, because it plays through the silent switch and
+ * where the app keeps Web Audio quiet; elsewhere it covers a blocked Web Audio.
+ */
 export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): PurrPlayer {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let voice: PurrVoice | null = null;
+  let voiceOnSpeaker = false;
   let muted = false;
   let primed: AudioBuffer | null = null;
   let silentPlayed = false;
   /** When a purr the browser would not play yet is due to end (performance.now ms). */
   let waitingUntil: number | null = null;
+  let disposed = false;
+
+  let preferSpeaker: boolean | null = null;
+  let speaker: HTMLAudioElement | null = null;
+  /** The browser has let the media element play once, so later play() calls are allowed. */
+  let speakerAllowed = false;
+  let silentUrl: string | null = null;
+  let track: { url: string; seconds: number } | null = null;
+  let rendering = false;
+
+  const prefersSpeaker = () => (preferSpeaker ??= isAppleTouch());
+  const webAudioRunning = () => !!ctx && !!master && ctx.state === "running";
+
+  const drop = () => {
+    if (!voice) return;
+    voice = null;
+    voiceOnSpeaker = false;
+    onPlayingChange(false);
+  };
 
   const begin = (seconds: number): boolean => {
     if (!ctx || !master) return false;
     try {
       voice?.stop();
+      drop();
       const next = buildPurr(ctx, master, ctx.currentTime + 0.02, seconds, primed ?? undefined);
       primed = null;
       voice = next;
@@ -215,22 +299,120 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
     }
   };
 
+  /** During a gesture: play a moment of silence so the media element may play later. */
+  const wakeSpeaker = () => {
+    if (speakerAllowed || voiceOnSpeaker || typeof Audio === "undefined") return;
+    try {
+      if (!speaker) {
+        const element = new Audio();
+        element.preload = "auto";
+        element.setAttribute("playsinline", "");
+        element.setAttribute("webkit-playsinline", "");
+        speaker = element;
+      }
+      silentUrl ??= URL.createObjectURL(
+        encodeWav(new Float32Array(Math.floor(MEDIA_RATE * 0.1)), MEDIA_RATE),
+      );
+      const element = speaker;
+      element.loop = false;
+      element.muted = muted;
+      if (element.src !== silentUrl) element.src = silentUrl;
+      void element.play().then(
+        () => {
+          speakerAllowed = true;
+        },
+        () => undefined,
+      );
+    } catch {
+      // No media element here; Web Audio alone will have to do.
+    }
+  };
+
+  /** Render the next purr for the media element in the background. */
+  const renderAhead = (seconds: number) => {
+    if (rendering || disposed || (track && Math.abs(track.seconds - seconds) < 0.01)) return;
+    if (!prefersSpeaker() && webAudioRunning()) return;
+    if (typeof URL.createObjectURL !== "function") return;
+    rendering = true;
+    renderPurrSamples(seconds).then(
+      (samples) => {
+        rendering = false;
+        if (!samples || disposed) return;
+        if (track) URL.revokeObjectURL(track.url);
+        track = { url: URL.createObjectURL(encodeWav(samples, MEDIA_RATE)), seconds };
+      },
+      () => {
+        rendering = false;
+      },
+    );
+  };
+
+  const beginOnSpeaker = (seconds: number): boolean => {
+    const element = speaker;
+    const purr = track;
+    // Only a whole purr: one that has to start late is played live instead.
+    if (!element || !speakerAllowed || !purr || Math.abs(purr.seconds - seconds) > 0.6) {
+      return false;
+    }
+    track = null;
+    voice?.stop();
+    drop();
+
+    const startedAt = performance.now();
+    let finished = false;
+    let endedCallback: (() => void) | null = null;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      element.onended = null;
+      URL.revokeObjectURL(purr.url);
+      endedCallback?.();
+    };
+    const next: PurrVoice = {
+      stop() {
+        element.pause();
+        finish();
+      },
+      onEnded(callback) {
+        endedCallback = callback;
+      },
+    };
+    next.onEnded(() => {
+      if (voice === next) drop();
+    });
+    voice = next;
+    voiceOnSpeaker = true;
+
+    element.loop = false;
+    element.muted = muted;
+    element.onended = finish;
+    element.src = purr.url;
+    onPlayingChange(true);
+    element.play().catch(() => {
+      if (voice !== next) return;
+      finish();
+      // Refused after all: carry on live, or wait for the next touch to allow sound.
+      const left = seconds - (performance.now() - startedAt) / 1000;
+      if (webAudioRunning()) {
+        if (left > 0.6) begin(left);
+      } else {
+        waitingUntil = startedAt + seconds * 1000;
+      }
+    });
+    return true;
+  };
+
   /** Sound has just been allowed: let the purr already under way be heard for what is left of it. */
   const startWaiting = () => {
-    if (waitingUntil === null || voice || !ctx || ctx.state !== "running") return;
+    if (waitingUntil === null || voice || !webAudioRunning()) return;
     const left = (waitingUntil - performance.now()) / 1000;
     waitingUntil = null;
     if (left > 0.6) begin(left);
   };
 
-  const drop = () => {
-    if (!voice) return;
-    voice = null;
-    onPlayingChange(false);
-  };
-
   return {
     unlock() {
+      wakeSpeaker();
       try {
         if (!ctx) {
           const w = window as unknown as {
@@ -247,7 +429,7 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
           created.onstatechange = () => {
             if (created.state === "running") {
               startWaiting();
-            } else if (voice) {
+            } else if (voice && !voiceOnSpeaker) {
               voice.stop();
               drop();
             }
@@ -281,7 +463,8 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
       }
     },
     prime(seconds) {
-      if (!ctx) return;
+      renderAhead(seconds);
+      if (!ctx || primed) return;
       try {
         primed = purrExcitation(ctx, seconds);
       } catch {
@@ -290,13 +473,13 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
     },
     start(seconds) {
       if (seconds <= 0) return false;
-      if (!ctx || !master || ctx.state !== "running") {
-        // Not allowed yet: remember it, in case a later touch unlocks sound mid-purr.
-        waitingUntil = performance.now() + seconds * 1000;
-        return false;
-      }
       waitingUntil = null;
-      return begin(seconds);
+      if (prefersSpeaker() && beginOnSpeaker(seconds)) return true;
+      if (webAudioRunning()) return begin(seconds);
+      if (beginOnSpeaker(seconds)) return true;
+      // Not allowed yet: remember it, in case a later touch unlocks sound mid-purr.
+      waitingUntil = performance.now() + seconds * 1000;
+      return false;
     },
     stop() {
       waitingUntil = null;
@@ -309,12 +492,24 @@ export function createPurrPlayer(onPlayingChange: (playing: boolean) => void): P
     },
     setMuted(next) {
       muted = next;
+      if (speaker) speaker.muted = next;
       if (ctx && master) master.gain.setTargetAtTime(next ? 0 : 1, ctx.currentTime, 0.04);
     },
     dispose() {
+      disposed = true;
       waitingUntil = null;
       voice?.stop();
       voice = null;
+      voiceOnSpeaker = false;
+      if (speaker) {
+        speaker.pause();
+        speaker.removeAttribute("src");
+      }
+      speaker = null;
+      if (silentUrl) URL.revokeObjectURL(silentUrl);
+      if (track) URL.revokeObjectURL(track.url);
+      silentUrl = null;
+      track = null;
       if (ctx) void ctx.close().catch(() => undefined);
       ctx = null;
       master = null;
